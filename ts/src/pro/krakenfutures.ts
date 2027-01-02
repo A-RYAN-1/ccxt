@@ -104,7 +104,7 @@ export default class krakenfutures extends krakenfuturesRest {
      * @description watches information on open orders with bid (buy) and ask (sell) prices, volumes and other data
      * @see https://docs.kraken.com/exchange/api-reference/unified-ws/book
      * @param {string[]} symbols unified array of symbols
-     * @param {int} [limit] the number of order book levels, rounded up to 10, 25, 100, 500 or 1000 (default)
+     * @param {int} [limit] the number of order book levels to return, the subscription is rounded up to 10, 25, 100, 500 or 1000 (default)
      * @param {object} [params] extra parameters specific to the exchange API endpoint
      * @param {int} [params.depth] the exact depth to subscribe to, overrides limit
      * @returns {object} an [order book structure]{@link https://docs.ccxt.com/?id=order-book-structure}
@@ -123,7 +123,34 @@ export default class krakenfutures extends krakenfuturesRest {
         depth = this.safeInteger (params, 'depth', depth);
         const request: Dict = { 'depth': depth };
         const orderbook = await this.watchMultiHelper ('orderbook', 'book', symbols, { 'limit': depth }, this.extend (request, params)) as WsOrderBook;
-        return orderbook.limit ();
+        if ((limit === undefined) || (limit >= depth)) {
+            return orderbook.limit ();
+        }
+        // cut a separate book to the requested limit, the shared one keeps the subscribed depth
+        orderbook.limit ();
+        const storedBids = orderbook['bids'];
+        const storedAsks = orderbook['asks'];
+        const bids = [];
+        const asks = [];
+        for (let i = 0; i < limit; i++) {
+            const bid = this.safeList (storedBids, i);
+            if (bid !== undefined) {
+                bids.push ([ this.safeNumber (bid, 0), this.safeNumber (bid, 1) ]);
+            }
+            const ask = this.safeList (storedAsks, i);
+            if (ask !== undefined) {
+                asks.push ([ this.safeNumber (ask, 0), this.safeNumber (ask, 1) ]);
+            }
+        }
+        const result = this.orderBook ({}, limit);
+        result.reset ({
+            'symbol': orderbook['symbol'],
+            'bids': bids,
+            'asks': asks,
+            'timestamp': orderbook['timestamp'],
+            'nonce': orderbook['nonce'],
+        });
+        return result.limit ();
     }
 
     /**
@@ -261,7 +288,7 @@ export default class krakenfutures extends krakenfuturesRest {
      * @description watches information on open orders with bid (buy) and ask (sell) prices, volumes and other data
      * @see https://docs.kraken.com/exchange/api-reference/unified-ws/book
      * @param {string} symbol unified symbol of the market to fetch the order book for
-     * @param {int} [limit] the number of order book levels, rounded up to 10, 25, 100, 500 or 1000 (default)
+     * @param {int} [limit] the number of order book levels to return, the subscription is rounded up to 10, 25, 100, 500 or 1000 (default)
      * @param {object} [params] extra parameters specific to the exchange API endpoint
      * @param {int} [params.depth] the exact depth to subscribe to, overrides limit
      * @returns {object} A dictionary of [order book structures]{@link https://docs.ccxt.com/?id=order-book-structure}
