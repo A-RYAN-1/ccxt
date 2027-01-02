@@ -1,0 +1,33 @@
+name: heavy-proof
+on:
+  push:
+    branches: ['heavy/oss170f']
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: run
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "7"
+        run: |
+          mkdir -p out
+          set +e
+          bash .github/heavy/cmd.sh 2>&1 | tee "out/log-$SHARD_INDEX.txt"
+          rc=${PIPESTATUS[0]}
+          echo "exit=$rc" >> "out/log-$SHARD_INDEX.txt"
+          exit $rc
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out/
